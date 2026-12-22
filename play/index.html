@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Birdies Aren't Real: The Naughty List</title>
+<link rel="icon" href="index.icon.png">
+<link rel="preload" as="image" href="art/park.webp">
+<style>
+@font-face { font-family: Dela; src: url(art/title.woff) format("woff"); font-display: swap }
+@font-face { font-family: Barlow; src: url(art/text.woff) format("woff"); font-display: swap }
+:root { --ink: #1f1d22; --paper: #f4efe2; --red: #b5463a; --blue: #1f3b4d; --u: min(1vw, 1.778vh) }
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: var(--blue); color: var(--paper); font: 600 calc(6px + var(--u) * 1.15)/1.35 Barlow, "Segoe UI", system-ui, sans-serif; overflow: hidden }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none }
+/* One screen for both waits. Only transform and opacity move, because the browser goes on with them while the game works. */
+#screen { position: absolute; inset: 0; overflow: hidden; background: var(--blue); transition: opacity .45s, visibility 0s }
+#screen.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s, visibility 0s .45s }
+.art { position: absolute; inset: 0; background: center / cover no-repeat; transition: opacity .3s }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(20 34 46 / .55), transparent 55%), linear-gradient(0deg, rgb(16 26 36 / .88) 0, rgb(16 26 36 / .6) 14%, transparent 32%) }
+.snow { position: absolute; inset: -100% 0 0; background-repeat: repeat; animation: fall linear infinite; will-change: transform }
+.s1 { background-image: radial-gradient(circle at 20% 30%, #fff 0 3px, transparent 4px), radial-gradient(circle at 70% 80%, #fff 0 2px, transparent 3px), radial-gradient(circle at 45% 60%, #fff 0 4px, transparent 5px); background-size: 25vw 50vh; animation-duration: 11s; opacity: .9 }
+.s2 { background-image: radial-gradient(circle at 80% 15%, #fff 0 2px, transparent 3px), radial-gradient(circle at 30% 55%, #fff 0 2px, transparent 3px); background-size: 14vw 25vh; animation-duration: 19s; opacity: .7 }
+@keyframes fall { from { transform: translateY(0) } to { transform: translateY(50%) } }
+main { position: absolute; inset: 0; padding: calc(var(--u) * 4) calc(var(--u) * 5) calc(var(--u) * 3.4); display: flex; flex-direction: column }
+.logo { width: calc(var(--u) * 40); max-width: 82vw; display: block }
+h1 { font: 400 calc(var(--u) * 3.5)/1.1 Dela, "Segoe UI Black", sans-serif; margin: calc(var(--u) * .9) 0 0; color: #fff; text-shadow: 0 .06em 0 var(--ink), 0 0 .5em rgb(20 34 46 / .7) }
+.sub { font-size: 1.3em; text-shadow: 0 1px 4px #0008 }
+.card { background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: 7px 8px 0 rgb(0 0 0 / .35); padding: calc(var(--u) * 1.4) calc(var(--u) * 2); margin-top: calc(var(--u) * 1.8); width: max-content; max-width: 100% }
+table { border-spacing: 0 .35em } td { padding: 0 .9em 0 0; vertical-align: top }
+kbd { background: var(--ink); color: var(--paper); border-radius: 5px; padding: .05em .55em; font: inherit; white-space: nowrap }
+.go { display: flex; gap: .8em; flex-wrap: wrap; margin-top: calc(var(--u) * 1) }
+button { font: 400 1.25em Dela, "Segoe UI Black", sans-serif; padding: .45em 1.1em .5em; border: 3px solid var(--ink); background: var(--red); color: #fff; cursor: pointer }
+button.quiet { background: #fff; color: var(--ink) }
+button:hover, button:focus-visible { outline: 4px solid #f6d75a }
+.foot { margin-top: auto; text-shadow: 0 1px 4px #000a }
+.now { display: flex; justify-content: space-between; align-items: end; gap: 1em; font-size: 1.2em; margin-bottom: .35em }
+.jokes { position: relative; flex: 1; height: 1.35em }
+.jokes span { position: absolute; left: 0; bottom: 0; opacity: 0; animation: joke 24s infinite }
+@keyframes joke { 0%, 1% { opacity: 0 } 2.5%, 15.5% { opacity: 1 } 16.6%, 100% { opacity: 0 } }
+.bar { height: calc(10px + var(--u) * 1); border: 3px solid var(--ink); background: #e6dfcd; overflow: hidden; border-radius: 99px; box-shadow: 0 3px 0 rgb(0 0 0 / .35) }
+.bar i { display: block; height: 100%; width: 100%; transform: translateX(-100%); transition: transform .5s ease-out; overflow: hidden; background: var(--red) }
+.bar i b { display: block; height: 100%; width: calc(100% + 57px); background: repeating-linear-gradient(-55deg, #c2402f 0 23.35px, #fffaf0 23.35px 46.7px); animation: candy 1.6s linear infinite }
+@keyframes candy { from { transform: translateX(-57px) } to { transform: translateX(0) } }
+[hidden] { display: none !important }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
+<div id="screen"><div class="art" style="background-image:url(art/park.webp)"></div><div class="art" id="art2" style="opacity:0"></div><div class="shade"></div><div class="snow s2"></div><div class="snow s1"></div>
+<main>
+<img class="logo" src="art/logo.webp" alt="Birdies Aren't Real">
+<h1>Merry Christmas!</h1>
+<div class="sub">The Naughty List: 18 holes of Christmas mini golf</div>
+<div class="card" id="card">
+<table>
+<tr><td><kbd>Mouse</kbd></td><td>Aim. The arrow keys work too.</td></tr>
+<tr><td><kbd>Click</kbd> or <kbd>Space</kbd></td><td>Start the power bar. Click again to putt.</td></tr>
+<tr><td><kbd>M</kbd></td><td>Sound on or off</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Menu, and your mouse is free again</td></tr>
+</table>
+<div class="go" id="go"><button id="loud">Open the game</button><button id="quiet" class="quiet">Open without sound</button></div>
+</div>
+<div class="foot"><div class="now"><div class="jokes" id="jokes" hidden></div><div id="note">Nothing is installed. The game runs only in this page.</div></div>
+<div class="bar"><i id="fill"><b></b></i></div></div>
+</main></div>
+<script src="index.js"></script>
+<script>
+// The engine first prepares each shader for things that have all kinds of light at the same time. The game has none of them, and a browser needs seconds for each. This makes them short.
+const KINDS = ["LIGHTMAP", "LIGHT_DIRECTIONAL", "LIGHT_OMNI", "LIGHT_SPOT", "LIGHT_AREA"], source = WebGL2RenderingContext.prototype.shaderSource;
+WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
+	if (/^#define BASE_PASS$/m.test(text) && !KINDS.some(k => new RegExp(`^#define DISABLE_${k}$`, "m").test(text)))
+		text = text.replace(/^(#version.*\n)/, "$1" + KINDS.map(k => `#define DISABLE_${k}\n`).join(""));
+	return source.call(this, shader, text);
+};
+// The engine asks the graphics card three questions in each picture, and the browser must stop until all work is done to answer. The answers are known here.
+{
+	const GL = WebGL2RenderingContext.prototype, { getParameter, bindFramebuffer, deleteFramebuffer, enable, disable, checkFramebufferStatus } = GL;
+	let target = null, scissor = false;
+	const good = new WeakSet();
+	GL.bindFramebuffer = function (where, f) { if (where !== this.READ_FRAMEBUFFER) target = f; return bindFramebuffer.call(this, where, f); };
+	GL.deleteFramebuffer = function (f) { if (f === target) target = null; return deleteFramebuffer.call(this, f); };
+	GL.enable = function (k) { if (k === this.SCISSOR_TEST) scissor = true; return enable.call(this, k); };
+	GL.disable = function (k) { if (k === this.SCISSOR_TEST) scissor = false; return disable.call(this, k); };
+	GL.getParameter = function (k) { return k === this.FRAMEBUFFER_BINDING ? target : k === this.SCISSOR_TEST ? scissor : getParameter.call(this, k); };
+	GL.checkFramebufferStatus = function (where) {
+		if (where !== this.READ_FRAMEBUFFER && target && good.has(target)) return this.FRAMEBUFFER_COMPLETE;
+		const s = checkFramebufferStatus.call(this, where);
+		if (where !== this.READ_FRAMEBUFFER && target && s === this.FRAMEBUFFER_COMPLETE) good.add(target);
+		return s;
+	};
+}
+// The size of the picture: the game sets window.tall, the most rows for this computer, see graphics.gd.
+window.tall = 1080;
+{
+	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
+	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
+}
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":147969148,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27607665, 28232536] };
+const got = {}, file = {};
+let chosen = false;
+const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
+function draw() {
+	const n = Object.values(got).reduce((a, b) => a + b, 0) / all;
+	fill(Math.min(n, 1) * .7);
+}
+let shown = 0;
+function fill(n, seconds = .5) {
+	shown = n;
+	$("fill").style.transitionDuration = seconds + "s";
+	$("fill").style.transform = `translateX(${(n - 1) * 100}%)`;
+	if (chosen) $("note").textContent = `Loading ${Math.round(n * 100)} %`;
+}
+// The jokes change without script, so they also change while the game works.
+const JOKES = [["Warming up the snowmen.", "Counting the pigeons. One of them doesn't blink.", "Checking the list. Checking it twice. Checking you.", "Charging the birds.", "Asking Jeffy to hold the ladder.", "Wrapping 18 holes. The paper ran out at 12."],
+	["Shoveling the greens.", "Teaching the snowballs to roll.", "Don't mind the goose. She's only a porch goose.", "Untangling the lights. Untangling the lights again.", "Letting the Yeti out for his break.", "Hiding the carrots from the snowmen."]];
+function joke(k) {
+	$("jokes").replaceChildren(...JOKES[k].map((s, i) => { const e = document.createElement("span"); e.textContent = s; e.style.animationDelay = i * 4 - .5 + "s"; return e; }));
+	$("jokes").hidden = false;
+}
+// The game calls these. wait(share) shows this screen with a part of the bar, and ready() takes it away.
+window.wait = n => {
+	if ($("screen").classList.contains("gone")) {
+		$("art2").style.opacity = 1;
+		$("fill").style.transition = "none"; fill(0); void $("fill").offsetWidth; $("fill").style.transition = "";
+		joke(1);
+		$("screen").classList.remove("gone");
+	}
+	fill(n);
+};
+window.ready = () => { fill(1, .2); $("screen").classList.add("gone"); $("canvas").focus(); };
+// The big files are compressed. This unpacks them, so that every web server can hold the game.
+async function fetchFile(name) {
+	const r = await fetch(name);
+	if (!r.ok) throw new Error("File not found: " + name);
+	got[name] = 0;
+	const count = new TransformStream({ transform(c, to) { got[name] += c.byteLength; draw(); to.enqueue(c); } });
+	return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+function fail(e) {
+	console.error(e);
+	$("screen").classList.remove("gone");
+	$("jokes").hidden = true;
+	$("note").textContent = "The game could not start. Please reload the page, or try the newest Edge, Chrome or Firefox.";
+}
+async function play(sound) {
+	chosen = true;
+	window.startMuted = !sound;
+	$("card").hidden = true;
+	joke(0);
+	draw();
+	try {
+		const [wasm, pck] = await Promise.all([file.engine, file.game]);
+		const real = window.fetch;
+		window.fetch = (u, o) => String(u.url || u).split("?")[0].endsWith("index.wasm") ? Promise.resolve(new Response(wasm, { headers: { "Content-Type": "application/wasm" } })) : real(u, o);
+		const engine = new Engine({ ...config, canvas: $("canvas") });
+		fill(.72);
+		await Promise.all([engine.init("index"), engine.preloadFile(pck, "index.pck")]);
+		fill(.8);
+		await new Promise(r => setTimeout(r, 40));
+		fill(.97, 9); // the game prepares the title now and cannot report, so the bar goes on slowly
+		await engine.start({ args: ["--main-pack", "index.pck"] });
+		window.fetch = real;
+		$("art2").style.backgroundImage = "url(art/course.webp)";
+	} catch (e) { fail(e); }
+}
+if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
+	$("go").hidden = true;
+	$("note").textContent = "This browser cannot show the game. Please try the newest Edge, Chrome or Firefox, with hardware acceleration on.";
+} else { // the download starts at once, while people read
+	file.engine = fetchFile("engine.bin");
+	file.game = fetchFile("game.bin");
+	for (const p of Object.values(file)) p.catch(() => {});
+	$("loud").onclick = () => play(true);
+	$("quiet").onclick = () => play(false);
+}
+</script>
+</body>
+</html>
+
