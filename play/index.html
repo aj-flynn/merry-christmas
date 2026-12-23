@@ -62,7 +62,7 @@ button:hover, button:focus-visible { outline: 4px solid #f6d75a }
 </table>
 <div class="go" id="go"><button id="loud">Open the game</button><button id="quiet" class="quiet">Open without sound</button></div>
 </div>
-<div class="foot"><div class="now"><div class="jokes" id="jokes" hidden></div><div id="note">Nothing is installed. The game runs only in this page.</div></div>
+<div class="foot"><div class="now"><div class="jokes" id="jokes" hidden></div><div id="note">Loading ...</div></div>
 <div class="bar"><i id="fill"><b></b></i></div></div>
 </main></div>
 <script src="index.js"></script>
@@ -105,14 +105,14 @@ let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
 function draw() {
 	const n = Object.values(got).reduce((a, b) => a + b, 0) / all;
-	fill(Math.min(n, 1) * .7);
+	fill(Math.min(n, 1) * (chosen ? .7 : 1));
 }
 let shown = 0;
 function fill(n, seconds = .5) {
 	shown = n;
 	$("fill").style.transitionDuration = seconds + "s";
 	$("fill").style.transform = `translateX(${(n - 1) * 100}%)`;
-	if (chosen) $("note").textContent = `Loading ${Math.round(n * 100)} %`;
+	$("note").textContent = chosen || n < 1 ? `Loading ${Math.round(n * 100)} %` : "Ready to play!";
 }
 // The jokes change without script, so they also change while the game works.
 const JOKES = [["Warming up the snowmen.", "Counting the pigeons. One of them doesn't blink.", "Checking the list. Checking it twice. Checking you.", "Charging the birds.", "Asking Jeffy to hold the ladder.", "Wrapping 18 holes. The paper ran out at 12."],
@@ -151,6 +151,7 @@ async function play(sound) {
 	window.startMuted = !sound;
 	$("card").hidden = true;
 	joke(0);
+	$("fill").style.transition = "none"; fill(0); void $("fill").offsetWidth; $("fill").style.transition = "";
 	draw();
 	try {
 		const [wasm, pck] = await Promise.all([file.engine, file.game]);
@@ -176,7 +177,7 @@ async function play(sound) {
 }
 if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
 	$("go").hidden = true;
-	$("note").textContent = "This browser cannot show the game. Please try the newest Edge, Chrome or Firefox, with hardware acceleration on.";
+	$("note").textContent = "This browser cannot show the game. Please try the newest Edge, Chrome or Firefox.";
 } else { // the download starts at once, while people read
 	file.engine = fetchFile("engine.bin");
 	file.game = fetchFile("game.bin");
