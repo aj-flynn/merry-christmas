@@ -164,9 +164,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231951608,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1222221101"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27951985, 28656332] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231952008,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1222222801"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27952431, 28656716] };
 const got = {}, file = {};
 let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
@@ -299,6 +299,7 @@ if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
 	file.game = fetchFile("game.bin");
 	for (const p of Object.values(file)) p.catch(() => {});
 	$("loud").onclick = () => play(true);
+	addEventListener("keydown", e => { if (!chosen && (e.code === "Space" || e.code === "Enter") && document.activeElement === document.body) { e.preventDefault(); play(true); } });
 	$("quiet").onclick = () => play(false);
 	if (lost) play(lost.sound); // no question the second time. Sound comes back with the next tap
 }
