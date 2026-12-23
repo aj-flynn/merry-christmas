@@ -96,11 +96,8 @@ button:hover, button:focus-visible { outline: 4px solid #f6d75a }
 <script>
 // The engine first prepares each shader for things that have all kinds of light at the same time. The game has none of them, and a browser needs seconds for each. This makes them short.
 const KINDS = ["LIGHTMAP", "LIGHT_DIRECTIONAL", "LIGHT_OMNI", "LIGHT_SPOT", "LIGHT_AREA"], source = WebGL2RenderingContext.prototype.shaderSource;
-WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
-	if (/^#define BASE_PASS$/m.test(text) && !KINDS.some(k => new RegExp(`^#define DISABLE_${k}$`, "m").test(text)))
-		text = text.replace(/^(#version.*\n)/, "$1" + KINDS.map(k => `#define DISABLE_${k}\n`).join(""));
-	return source.call(this, shader, text);
-};
+const shorter = text => /^#define BASE_PASS$/m.test(text) && !KINDS.some(k => new RegExp(`^#define DISABLE_${k}$`, "m").test(text)) ? text.replace(/^(#version.*\n)/, "$1" + KINDS.map(k => `#define DISABLE_${k}\n`).join("")) : text;
+WebGL2RenderingContext.prototype.shaderSource = function (shader, text) { return source.call(this, shader, shorter(text)); };
 // The engine asks the graphics card three questions in each picture, and the browser must stop until all work is done to answer. The answers are known here.
 {
 	const GL = WebGL2RenderingContext.prototype, { getParameter, bindFramebuffer, deleteFramebuffer, enable, disable, checkFramebufferStatus } = GL;
@@ -118,6 +115,74 @@ WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
 		return s;
 	};
 }
+// Shaders. The game makes about 100 programs for the graphics card and waits for each one, which is most of a first start. The page knows them from a recording (shaders.json) and lets
+// the browser prepare them side by side during the download. When the game then makes one of them, it gets the one that is ready. An unknown one takes the normal way, so an old recording only costs time.
+const early = { ready: Promise.resolve() };
+early.start = gl => {
+	const GL = WebGL2RenderingContext.prototype, own = {}, pool = new Map(), known = new Set(), side = gl.getExtension("KHR_parallel_shader_compile");
+	for (const n of ["shaderSource", "compileShader", "getShaderParameter", "getShaderInfoLog", "attachShader", "bindAttribLocation", "transformFeedbackVaryings", "linkProgram", "deleteShader", "detachShader"]) own[n] = GL[n];
+	for (const x of ["EXT_clip_control", "EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_conservative_depth", "EXT_depth_clamp", "EXT_float_blend", "NV_shader_noperspective_interpolation", "OES_texture_float_linear", "WEBGL_blend_func_extended", "WEBGL_clip_cull_distance", "WEBGL_multi_draw", "WEBGL_draw_instanced_base_vertex_base_instance", "WEBGL_multi_draw_instanced_base_vertex_base_instance", "OVR_multiview2"]) gl.getExtension(x); // the engine asks for the same ones
+	const name = (shaders, places, back) => shaders.map(s => s[0] + s[1]).join("\0") + JSON.stringify([places, back]);
+	const mine = p => p && p.early || p;
+	early.ready = fetch(`shaders.json?v=${VERSION}`).then(r => r.json()).then(async list => {
+		const texts = list.texts.map(t => { const o = []; for (let i = 0; i < t.length; i += 2) for (let k = 0; k < t[i + 1]; k++) o.push(list.lines[t[i] + k]); return o.join("\n"); });
+		let busy = [], made = 0;
+		for (const [parts, places, back] of list.programs) {
+			if (side) while (busy.length >= (made < list.title ? 12 : 4)) { // the title first, then with less haste
+				await new Promise(r => setTimeout(r, 15));
+				busy = busy.filter(p => !gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR));
+			} else if (made >= list.title) { // Firefox does them one after the other and cannot tell which one is ready. So it gets the title at once, and the others slowly while people read
+				while (!titleUp) await new Promise(r => setTimeout(r, 200));
+				await new Promise(r => setTimeout(r, 200));
+				if (chosen) return;
+			}
+			made++;
+			if (gl.isContextLost()) return;
+			const shaders = parts.map(([kind, i]) => [kind, texts[i]]), p = gl.createProgram();
+			for (const [kind, text] of shaders) {
+				const s = gl.createShader(kind);
+				own.shaderSource.call(gl, s, text);
+				own.compileShader.call(gl, s);
+				own.attachShader.call(gl, p, s);
+				own.deleteShader.call(gl, s);
+				known.add(kind + text);
+			}
+			for (const [i, n] of places) own.bindAttribLocation.call(gl, p, i, n);
+			if (back) own.transformFeedbackVaryings.call(gl, p, ...back);
+			own.linkProgram.call(gl, p);
+			if (side) busy.push(p);
+			else gl.flush();
+			const k = name(shaders, places, back);
+			pool.set(k, [...pool.get(k) || [], p]);
+		}
+	}).catch(e => console.warn("No early shaders.", e));
+	GL.shaderSource = function (s, text) { s.text = this === gl ? shorter(text) : text; return own.shaderSource.call(this, s, text); };
+	const create = GL.createShader;
+	GL.createShader = function (kind) { const s = create.call(this, kind); if (s) s.kind = kind; return s; };
+	GL.compileShader = function (s) { if (this === gl && known.has(s.kind + s.text)) s.later = true; else own.compileShader.call(this, s); };
+	GL.getShaderParameter = function (s, k) { return s.later && k === this.COMPILE_STATUS ? true : own.getShaderParameter.call(this, s, k); };
+	GL.getShaderInfoLog = function (s) { return s.later ? "" : own.getShaderInfoLog.call(this, s); };
+	GL.attachShader = function (p, s) { (p.parts = p.parts || []).push(s); return own.attachShader.call(this, p, s); };
+	GL.bindAttribLocation = function (p, i, n) { (p.places = p.places || []).push([i, n]); return own.bindAttribLocation.call(this, p, i, n); };
+	GL.transformFeedbackVaryings = function (p, names, mode) { p.back = [names, mode]; return own.transformFeedbackVaryings.call(this, p, names, mode); };
+	GL.linkProgram = function (p) {
+		if (this === gl && p.parts && !p.early) {
+			const list = pool.get(name(p.parts.map(s => [s.kind, s.text]), p.places || [], p.back || null)), q = list && list.pop();
+			if (q && GL.getProgramParameter.call(this, q, this.LINK_STATUS)) { p.early = q; p.parts = null; early.used++; return; }
+			for (const s of p.parts) if (s.later) { s.later = false; own.compileShader.call(this, s); }
+		}
+		early.missed++;
+		return own.linkProgram.call(this, p);
+	};
+	// The object of the engine is only a name now. Each call goes to the program that is ready.
+	for (const n of ["useProgram", "getUniformLocation", "getUniformBlockIndex", "uniformBlockBinding", "getProgramParameter", "getProgramInfoLog", "getActiveUniform", "getActiveAttrib", "getAttribLocation", "getActiveUniformBlockParameter", "getActiveUniformBlockName", "getActiveUniforms", "getUniformIndices", "getFragDataLocation", "getTransformFeedbackVarying", "validateProgram", "isProgram", "getUniform", "getAttachedShaders"]) {
+		const f = GL[n];
+		GL[n] = function (p, ...a) { return f.call(this, mine(p), ...a); };
+	}
+	const drop = GL.deleteProgram;
+	GL.deleteProgram = function (p) { if (p && p.early) drop.call(this, p.early); return drop.call(this, p); };
+};
+early.used = early.missed = 0;
 // Touch. An iPad says that it is a Mac, so only the finger counts, not the name of the browser. The game asks for window.touched and window.screenInfo().
 const finger = navigator.maxTouchPoints > 1 && (matchMedia("(pointer: coarse)").matches || /Mac|iP/.test(navigator.platform)); // no real Mac has a touch screen
 window.touched = finger; // on a tablet no text about keys, also before the first touch
@@ -180,9 +245,9 @@ document.addEventListener("contextmenu", e => { if (window.touched) e.preventDef
 const sounds = [];
 for (const n of ["AudioContext", "webkitAudioContext"]) if (window[n]) {
 	const Real = window[n];
-	window[n] = class extends Real { constructor(...a) { super(...a); sounds.push(this); } };
+	window[n] = class extends Real { constructor(...a) { super(...a); sounds.push(this); if (!chosen) this.suspend().catch(() => {}); } };
 }
-const wake = () => { if (window.touched && !document.hidden) for (const s of sounds) if (s.state !== "running" && s.state !== "closed") s.resume().catch(() => {}); };
+const wake = () => { if (chosen && window.touched && !document.hidden) for (const s of sounds) if (s.state !== "running" && s.state !== "closed") s.resume().catch(() => {}); };
 for (const n of ["touchend", "click"]) addEventListener(n, wake, true);
 document.addEventListener("visibilitychange", () => {
 	if (!window.touched) return;
@@ -195,22 +260,22 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231955640,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1223022707"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27956058, 28660300] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":230039368,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1223091044"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [5942630, 6382848] }, REST = 20233362; // rest.bin has all that the title does not need. It comes after the other two
 const got = {}, file = {};
-let chosen = false;
+let chosen = false, started = false, titleUp = false, restWanted = false, engine = null;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
 function draw() {
-	const n = Object.values(got).reduce((a, b) => a + b, 0) / all;
-	fill(Math.min(n, 1) * (chosen ? .7 : 1));
+	if (restWanted) return fill(.05 + .9 * Math.min((got["rest.bin"] || 0) / REST, 1));
+	if (!started) fill(Math.min(((got["engine.bin"] || 0) + (got["game.bin"] || 0)) / all, 1) * .7);
 }
 let shown = 0;
 function fill(n, seconds = .5) {
 	shown = n;
 	$("fill").style.transitionDuration = seconds + "s";
 	$("fill").style.transform = `translateX(${(n - 1) * 100}%)`;
-	$("note").textContent = chosen || n < 1 ? `Loading ${Math.round(n * 100)} %` : "Ready to play!";
+	$("note").textContent = chosen || !titleUp ? `Loading ${Math.round(n * 100)} %` : "Ready to play!";
 }
 // The jokes change without script, so they also change while the game works.
 const JOKES = [["Warming up the snowmen.", "Counting the pigeons. One of them doesn't blink.", "Checking the list. Checking it twice. Checking you.", "Charging the birds.", "Asking Jeffy to hold the ladder.", "Wrapping 18 holes. The paper ran out at 12."],
@@ -230,7 +295,15 @@ window.wait = n => {
 	}
 	fill(n);
 };
-window.ready = () => { if (closing) return; fill(1, .2); $("screen").classList.add("gone"); $("canvas").focus(); };
+window.ready = () => {
+	if (closing) return;
+	titleUp = true;
+	fill(1, .2);
+	if (!chosen) return; // the title waits behind this screen
+	$("screen").classList.add("gone");
+	$("canvas").focus();
+};
+window.chosen = () => chosen;
 // the keys go to the game again when something else on the page got them
 for (const k of ["keydown", "pointerdown", "focus"]) addEventListener(k, () => { if (document.activeElement === document.body && $("screen").classList.contains("gone")) $("canvas").focus(); }, true);
 for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => {
@@ -240,10 +313,12 @@ for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEven
 });
 // The big files are compressed. This unpacks them, so that every web server can hold the game.
 async function fetchFile(name) {
-	const r = await fetch(`${name}?v=${VERSION}`);
+	const stop = new AbortController();
+	let calm = setTimeout(() => stop.abort(), 30000); // a line that went quiet: try again
+	const r = await fetch(`${name}?v=${VERSION}`, name === "rest.bin" ? { signal: stop.signal } : {});
 	if (!r.ok) throw new Error("File not found: " + name);
 	got[name] = 0;
-	const count = new TransformStream({ transform(c, to) { got[name] += c.byteLength; draw(); to.enqueue(c); } });
+	const count = new TransformStream({ transform(c, to) { clearTimeout(calm); calm = setTimeout(() => stop.abort(), 30000); got[name] += c.byteLength; draw(); to.enqueue(c); }, flush() { clearTimeout(calm); } });
 	return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 // A phone or a tablet takes the graphics away when the page needs too much memory or was in the background for long. Then the page loads again and goes on at the same hole.
@@ -256,7 +331,7 @@ window.lighter = !!lost;
 if (lost) at = lost.at; // it can also happen again before the hole is there
 window.goOnAt = () => { const t = lost && lost.at || ""; if (lost) lost.at = ""; return t; };
 function reopen() {
-	keep.set("lost", { at, sound: !window.startMuted });
+	if (chosen) keep.set("lost", { at, sound: !window.startMuted });
 	location.reload();
 }
 $("canvas").addEventListener("webglcontextlost", e => {
@@ -289,23 +364,15 @@ function fail(e) {
 	if (closing) return;
 	console.error(e);
 	$("screen").classList.remove("gone");
-	$("jokes").hidden = true;
+	$("jokes").hidden = $("go").hidden = true;
 	$("note").textContent = "The game could not start. Please reload the page, or try the newest Edge, Chrome or Firefox.";
 }
-async function play(sound) {
-	chosen = true;
-	if (window.touched) { // the first tap may already open the sound
-		try { const C = window.AudioContext, s = new C(); s.resume().catch(() => {}); s.close(); } catch (e) {}
-		if (ANDROID && canFull) setFull(true).then(() => screen.orientation.lock("landscape")).catch(() => {});
-	}
-	window.startMuted = !sound;
-	$("card").hidden = true;
-	joke(0);
-	$("fill").style.transition = "none"; fill(0); void $("fill").offsetWidth; $("fill").style.transition = "";
-	draw();
+// The start page is here for some seconds while people read. The engine and the title start in this time, behind the page.
+async function begin() {
 	try {
 		let [wasm, pck] = await Promise.all([file.engine, file.game]);
 		file.engine = file.game = null; // a tablet has little memory
+		started = true;
 		const real = window.fetch;
 		window.fetch = async (u, o) => {
 			const a = String(u.url || u).split("?")[0];
@@ -316,24 +383,53 @@ async function play(sound) {
 			const d = await r.arrayBuffer();
 			return new Response(d, { status: r.status, headers: { "Content-Length": d.byteLength } });
 		};
-		const engine = new Engine({ ...config, canvas: $("canvas") });
+		engine = new Engine({ ...config, canvas: $("canvas"), focusCanvas: false });
 		fill(.72);
 		await Promise.all([engine.init("index"), engine.preloadFile(pck, "index.pck")]);
 		wasm = pck = null;
+		rest();
 		fill(.8);
 		await new Promise(r => setTimeout(r, 40));
-		fill(.97, 9); // the game prepares the title now and cannot report, so the bar goes on slowly
+		fill(.97, 6); // the game prepares the title now and cannot report, so the bar goes on slowly
 		await engine.start({ args: ["--main-pack", "index.pck"] });
 		$("art2").style.backgroundImage = "url(art/course.webp)";
 	} catch (e) { fail(e); }
+}
+// The course, Jeffy and the music. The game asks with needRest(): 1 it is there, 0 not yet. See Office.rest().
+let restState = 0;
+window.needRest = () => { if (!restState && !restWanted) { restWanted = true; draw(); } return restState; };
+async function rest() {
+	for (let k = 0; ; k++) { // a bad line is no reason to stop. The game shows "Loading" until the file is there
+		try {
+			engine.copyToFS("/tmp/rest.pck", await fetchFile("rest.bin"));
+			restWanted = false;
+			restState = 1;
+			fetch(`golfers/jeffy_acts.pck?v=${VERSION}`).then(r => r.arrayBuffer()).catch(() => {}); // the first comic needs it. The browser keeps it until then
+			return;
+		} catch (e) { console.warn("Once more: rest.bin", e.message); await new Promise(r => setTimeout(r, Math.min(1000 * (k + 1), 5000))); }
+	}
+}
+function play(sound) {
+	chosen = true;
+	if (window.touched) { // the first tap may already open the sound
+		try { const C = window.AudioContext, s = new C(); s.resume().catch(() => {}); s.close(); } catch (e) {}
+		if (ANDROID && canFull) setFull(true).then(() => screen.orientation.lock("landscape")).catch(() => {});
+	}
+	for (const s of sounds) if (s.state === "suspended") s.resume().catch(() => {}); // the engine opened it before the first click
+	window.startMuted = !sound;
+	$("card").hidden = true;
+	if (titleUp) return window.ready();
+	joke(0);
+	fill(shown);
 }
 if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
 	$("go").hidden = true;
 	$("note").textContent = "This browser cannot show the game. Please try the newest Edge, Chrome or Firefox.";
 } else { // the download starts at once, while people read
+	if (!finger && !window.NOPRE) early.start($("canvas").getContext("webgl2", { alpha: false, depth: true, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: "default", failIfMajorPerformanceCaveat: false })); // the same as the engine. A tablet or a phone keeps the normal way
 	file.engine = fetchFile("engine.bin");
 	file.game = fetchFile("game.bin");
-	for (const p of Object.values(file)) p.catch(() => {});
+	begin();
 	$("loud").onclick = () => play(true);
 	addEventListener("keydown", e => { if (!chosen && (e.code === "Space" || e.code === "Enter") && document.activeElement === document.body) { e.preventDefault(); play(true); } });
 	$("quiet").onclick = () => play(false);
