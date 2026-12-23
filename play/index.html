@@ -140,7 +140,7 @@ if (window.touchDebug) {
 	for (const n of ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove"]) addEventListener(n, e => { const k = n + " " + (e.pointerType || ""); mice[k] = (mice[k] || 0) + 1; }, { capture: true, passive: true });
 	addEventListener("touchstart", e => { last = e.target.id || e.target.tagName; }, { capture: true, passive: true });
 	window.touchReport = t => { game = t; };
-	setInterval(() => { box.textContent = `touch: ${JSON.stringify(seen)} on ${last}\nnow: ${fingersNow()}\n${JSON.stringify(mice)}\n${game}\n${innerWidth}x${innerHeight} touch points ${navigator.maxTouchPoints} ${navigator.platform} build ${VERSION}`; }, 200);
+	setInterval(() => { box.textContent = `touch: ${JSON.stringify(seen)} on ${last}\nnow: ${fingersNow()}\n${JSON.stringify(mice)}\n${game}\n${innerWidth}x${innerHeight} picture ${$("canvas").width}x${$("canvas").height} touch points ${navigator.maxTouchPoints} ${navigator.platform} build ${VERSION}`; }, 200);
 }
 for (const n of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(n, e => { if (window.touched) e.preventDefault(); }, { passive: false });
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
@@ -164,9 +164,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":169775460,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1222205420"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27795276, 28431600] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231951608,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1222221101"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27951985, 28656332] };
 const got = {}, file = {};
 let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
@@ -190,6 +190,7 @@ function joke(k) {
 }
 // The game calls these. wait(share) shows this screen with a part of the bar, and ready() takes it away.
 window.wait = n => {
+	if (closing) return; // the graphics are gone, and the page loads again soon
 	if ($("screen").classList.contains("gone")) {
 		$("art2").style.opacity = 1;
 		$("fill").style.transition = "none"; fill(0); void $("fill").offsetWidth; $("fill").style.transition = "";
@@ -198,7 +199,9 @@ window.wait = n => {
 	}
 	fill(n);
 };
-window.ready = () => { fill(1, .2); $("screen").classList.add("gone"); $("canvas").focus(); };
+window.ready = () => { if (closing) return; fill(1, .2); $("screen").classList.add("gone"); $("canvas").focus(); };
+// the keys go to the game again when something else on the page got them
+for (const k of ["keydown", "pointerdown", "focus"]) addEventListener(k, () => { if (document.activeElement === document.body && $("screen").classList.contains("gone")) $("canvas").focus(); }, true);
 // The big files are compressed. This unpacks them, so that every web server can hold the game.
 async function fetchFile(name) {
 	const r = await fetch(`${name}?v=${VERSION}`);
@@ -207,21 +210,47 @@ async function fetchFile(name) {
 	const count = new TransformStream({ transform(c, to) { got[name] += c.byteLength; draw(); to.enqueue(c); } });
 	return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
-// A phone or a tablet takes the graphics away when the page needs too much memory or was in the background for long.
+// A phone or a tablet takes the graphics away when the page needs too much memory or was in the background for long. Then the page loads again and goes on at the same hole.
+const keep = { get: k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let at = "", closing = false;
+window.nowAt = t => { at = t; };
+const lost = keep.get("lost"); // {at, sound}: this page is the second try
+keep.set("lost", null);
+window.lighter = !!lost;
+if (lost) at = lost.at; // it can also happen again before the hole is there
+window.goOnAt = () => { const t = lost && lost.at || ""; if (lost) lost.at = ""; return t; };
+function reopen() {
+	keep.set("lost", { at, sound: !window.startMuted });
+	location.reload();
+}
 $("canvas").addEventListener("webglcontextlost", e => {
-	if (!window.touched) return;
 	e.stopImmediatePropagation();
 	e.preventDefault();
+	if (closing) return;
+	closing = true;
+	console.warn("The browser took the graphics away.", at);
 	$("screen").classList.remove("gone");
 	$("jokes").hidden = true;
+	$("fill").style.transform = "translateX(-100%)";
+	const now = Date.now(), times = (keep.get("times") || []).filter(t => now - t < 600000);
+	if (times.length < 2) { // by itself, but not again and again
+		keep.set("times", [...times, now]);
+		$("note").textContent = "One moment ...";
+		const go = () => { if (!document.hidden) setTimeout(reopen, times.length ? 5000 : 1000); };
+		if (document.hidden) document.addEventListener("visibilitychange", go);
+		else go();
+		return;
+	}
+	$("note").textContent = "";
 	$("card").hidden = false;
-	$("card").innerHTML = "<p>Your device needed a break, so the course closed. Your round is safe up to the last finished hole.</p>";
+	$("card").innerHTML = "<p>Your device needed a break, so the course closed. You can go on at the same hole.</p>";
 	const b = document.createElement("button");
 	b.textContent = "Open it again";
-	b.onclick = () => location.reload();
+	b.onclick = reopen;
 	$("card").append(b);
 }, true);
 function fail(e) {
+	if (closing) return;
 	console.error(e);
 	$("screen").classList.remove("gone");
 	$("jokes").hidden = true;
@@ -230,7 +259,7 @@ function fail(e) {
 async function play(sound) {
 	chosen = true;
 	if (window.touched) { // the first tap may already open the sound
-		try { const C = window.AudioContext, s = new C(); s.resume(); s.close(); } catch (e) {}
+		try { const C = window.AudioContext, s = new C(); s.resume().catch(() => {}); s.close(); } catch (e) {}
 		if (/Android/.test(navigator.userAgent) && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation.lock("landscape")).catch(() => {});
 	}
 	window.startMuted = !sound;
@@ -271,6 +300,7 @@ if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
 	for (const p of Object.values(file)) p.catch(() => {});
 	$("loud").onclick = () => play(true);
 	$("quiet").onclick = () => play(false);
+	if (lost) play(lost.sound); // no question the second time. Sound comes back with the next tap
 }
 </script>
 </body>
