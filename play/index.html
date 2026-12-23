@@ -120,6 +120,8 @@ window.screenInfo = () => {
 	return [window.innerHeight, s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].map(parseFloat).join(",");
 };
 addEventListener("touchstart", () => { window.touched = true; document.body.classList.add("touch"); }, { capture: true, passive: true });
+// A finger also sends "pointermove". The engine takes that for a mouse, and a mouse turns the touch controls off in the middle of a drag.
+addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.pointerType === "pen" && finger) e.stopImmediatePropagation(); }, true);
 for (const n of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(n, e => { if (window.touched) e.preventDefault(); }, { passive: false });
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 document.addEventListener("contextmenu", e => { if (window.touched) e.preventDefault(); });
