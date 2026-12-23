@@ -144,9 +144,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":169554424,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1222193821"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27663805, 28294324] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":169768904,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1222201410"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27789286, 28425076] };
 const got = {}, file = {};
 let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
