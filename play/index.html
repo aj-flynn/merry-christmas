@@ -65,7 +65,7 @@ button:hover, button:focus-visible { outline: 4px solid #f6d75a }
 <div class="sub">The Naughty List: 18 holes of Christmas mini golf</div>
 <div class="card" id="card">
 <table class="hands">
-<tr><td><kbd>Drag</kbd></td><td>Aim. A slow finger aims finely.</td></tr>
+<tr><td><kbd>Drag</kbd></td><td>Aim. Or hold an arrow at the lower left.</td></tr>
 <tr><td><kbd>PUTT</kbd></td><td>Tap to start the power bar. Tap again to putt.</td></tr>
 <tr><td><kbd>Hold</kbd></td><td>Hold the second tap to keep the power. Let go to putt.</td></tr>
 <tr><td><kbd>Pinch</kbd></td><td>Closer or farther away</td></tr>
@@ -122,6 +122,26 @@ window.screenInfo = () => {
 addEventListener("touchstart", () => { window.touched = true; document.body.classList.add("touch"); }, { capture: true, passive: true });
 // A finger also sends "pointermove". The engine takes that for a mouse, and a mouse turns the touch controls off in the middle of a drag.
 addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.pointerType === "pen" && finger) e.stopImmediatePropagation(); }, true);
+// Where the fingers are, as id,x,y with shares of the picture. The game asks for this at each picture, see touch.gd.
+const fingers = new Map(), seen = { start: 0, move: 0, end: 0, cancel: 0 };
+for (const n in seen) addEventListener("touch" + n, e => {
+	seen[n]++;
+	const r = document.getElementById("canvas").getBoundingClientRect();
+	for (const t of e.changedTouches) if (n === "start" || n === "move") fingers.set(t.identifier | 0, [(t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height]); else fingers.delete(t.identifier | 0);
+	if (e.touches && !e.touches.length) fingers.clear();
+}, { capture: true, passive: true });
+window.fingersNow = () => [...fingers].map(([i, p]) => i + "," + p[0].toFixed(5) + "," + p[1].toFixed(5)).join(";");
+// ?touchdebug in the address shows what the fingers do. One picture of it shows why a touch does not work.
+window.touchDebug = location.search.includes("touchdebug");
+if (window.touchDebug) {
+	const box = document.body.appendChild(document.createElement("pre")), mice = {};
+	box.style.cssText = "will-change:transform;position:fixed;left:25%;top:0;z-index:9;margin:0;padding:6px;background:#000c;color:#fff;font:12px/1.4 monospace;white-space:pre-wrap;max-width:50%;pointer-events:none";
+	let game = "game: not started", last = "-";
+	for (const n of ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mousemove"]) addEventListener(n, e => { const k = n + " " + (e.pointerType || ""); mice[k] = (mice[k] || 0) + 1; }, { capture: true, passive: true });
+	addEventListener("touchstart", e => { last = e.target.id || e.target.tagName; }, { capture: true, passive: true });
+	window.touchReport = t => { game = t; };
+	setInterval(() => { box.textContent = `touch: ${JSON.stringify(seen)} on ${last}\nnow: ${fingersNow()}\n${JSON.stringify(mice)}\n${game}\n${innerWidth}x${innerHeight} touch points ${navigator.maxTouchPoints} ${navigator.platform} build ${VERSION}`; }, 200);
+}
 for (const n of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(n, e => { if (window.touched) e.preventDefault(); }, { passive: false });
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 document.addEventListener("contextmenu", e => { if (window.touched) e.preventDefault(); });
@@ -144,9 +164,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":169768904,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1222201410"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27789286, 28425076] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":169775460,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1222205420"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27795276, 28431600] };
 const got = {}, file = {};
 let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
