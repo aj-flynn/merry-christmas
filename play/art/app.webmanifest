@@ -1,0 +1,11 @@
+{
+	"name": "Birdies Aren't Real: The Naughty List",
+	"short_name": "Naughty List",
+	"start_url": "../",
+	"scope": "../",
+	"display": "fullscreen",
+	"orientation": "landscape",
+	"background_color": "#1f3b4d",
+	"theme_color": "#1f3b4d",
+	"icons": [{ "src": "icon180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icon512.png", "sizes": "512x512", "type": "image/png" }]
+}

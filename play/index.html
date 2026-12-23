@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Birdies Aren't Real: The Naughty List</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Naughty List">
+<link rel="apple-touch-icon" href="art/icon180.png">
+<link rel="manifest" href="art/app.webmanifest">
 <link rel="icon" href="index.icon.png">
 <link rel="preload" as="image" href="art/park.webp">
 <style>
@@ -42,6 +48,7 @@ table { border-spacing: 0 .35em } td { padding: 0 .9em 0 0; vertical-align: top 
 kbd { background: var(--ink); color: var(--paper); border-radius: 5px; padding: .05em .55em; font: inherit; white-space: nowrap }
 .go { display: flex; gap: .8em; flex-wrap: wrap; margin-top: calc(var(--u) * 1) }
 button { font: 400 1.25em Dela, "Segoe UI Black", sans-serif; padding: .45em 1.1em .5em; border: 3px solid var(--ink); background: var(--red); color: #fff; cursor: pointer }
+#home { margin-top: .6em }
 button.quiet { background: #fff; color: var(--ink) }
 button:hover, button:focus-visible { outline: 4px solid #f6d75a }
 .foot { margin-top: auto; text-shadow: 0 1px 4px #000a }
@@ -75,9 +82,10 @@ button:hover, button:focus-visible { outline: 4px solid #f6d75a }
 <tr><td><kbd>Click</kbd> or <kbd>Space</kbd></td><td>Start the power bar. Click again to putt.</td></tr>
 <tr><td><kbd>F</kbd></td><td>Change between short putts and full power</td></tr>
 <tr><td><kbd>M</kbd></td><td>Sound on or off</td></tr>
-<tr><td><kbd>Esc</kbd></td><td>Menu, and your mouse is free again</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Menu. Your mouse is free again, and a full screen ends</td></tr>
 </table>
-<div class="go" id="go"><button id="loud">Open the game</button><button id="quiet" class="quiet">Open without sound</button></div>
+<div class="go" id="go"><button id="loud">Open the game</button><button id="quiet" class="quiet">Open without sound</button><button id="full" class="quiet" aria-pressed="false" hidden>Full screen</button></div>
+<div id="home" hidden>For a full screen: tap Share, then Add to Home Screen.</div>
 </div>
 <div class="foot"><div class="now"><div class="jokes" id="jokes" hidden></div><div id="note">Loading ...</div></div>
 <div class="bar"><i id="fill"><b></b></i></div></div>
@@ -114,10 +122,33 @@ WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
 const finger = navigator.maxTouchPoints > 1 && (matchMedia("(pointer: coarse)").matches || /Mac|iP/.test(navigator.platform)); // no real Mac has a touch screen
 window.touched = finger; // on a tablet no text about keys, also before the first touch
 if (finger) document.body.classList.add("touch");
+const ANDROID = /Android/.test(navigator.userAgent), IPAD = finger && !ANDROID && /Mac|iP/.test(navigator.platform);
+// Full screen. The whole page gets it, not only the picture, so that the loading screen also shows. An iPhone has none for a page, but an icon on the home screen opens the page without the bars.
+const asApp = navigator.standalone === true || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches;
+window.canFull = !asApp && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+window.isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+window.setFull = (to = !isFull()) => {
+	if (to === isFull()) return Promise.resolve();
+	const e = document.documentElement;
+	try { return Promise.resolve(to ? e.requestFullscreen ? e.requestFullscreen({ navigationUI: "hide" }) : e.webkitRequestFullscreen() : document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen()); }
+	catch (x) { return Promise.reject(x); }
+};
+// The engine also wants a full screen when it starts, because the normal game has one. That can take the loading screen away.
+for (const k of ["requestFullscreen", "webkitRequestFullscreen"]) document.getElementById("canvas")[k] = () => Promise.resolve();
+// The line in the menu of the game. A browser allows a full screen only inside its own event of a tap or a click, and the game hears of a tap one picture later. So the game tells the page where the line is: x, y, width, height as shares of the picture.
+window.fullSpot = null;
+{
+	const on = t => { const r = document.getElementById("canvas").getBoundingClientRect(), s = window.fullSpot, x = (t.clientX - r.left) / r.width, y = (t.clientY - r.top) / r.height; return !!s && x >= s[0] && y >= s[1] && x <= s[0] + s[2] && y <= s[1] + s[3]; };
+	let down = false, when = 0;
+	const go = () => { when = Date.now(); setFull().catch(() => {}); };
+	addEventListener("touchstart", e => { down = e.touches.length === 1 && on(e.touches[0]); }, { capture: true, passive: true });
+	addEventListener("touchend", e => { if (down && !e.touches.length && on(e.changedTouches[0])) go(); down = false; }, { capture: true, passive: true });
+	addEventListener("click", e => { if (e.target.id === "canvas" && Date.now() - when > 700 && on(e)) go(); }, true);
+}
 window.smallScreen = finger ? (Math.min(screen.width, screen.height) < 600 ? 2 : 1) : 0; // 2: phone, 1: tablet
 window.screenInfo = () => {
 	const s = getComputedStyle(document.getElementById("edges"));
-	return [window.innerHeight, s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].map(parseFloat).join(",");
+	return [window.innerHeight, s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].map(parseFloat).join(",") + "," + (IPAD && isFull() ? 1 : 0); // 1: Safari shows its own close button at the upper left
 };
 addEventListener("touchstart", () => { window.touched = true; document.body.classList.add("touch"); }, { capture: true, passive: true });
 // A finger also sends "pointermove". The engine takes that for a mouse, and a mouse turns the touch controls off in the middle of a drag.
@@ -164,9 +195,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231953160,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1222231627"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27953520, 28657836] };
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":231955592,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1223014603"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [27956031, 28660268] };
 const got = {}, file = {};
 let chosen = false;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
@@ -202,6 +233,11 @@ window.wait = n => {
 window.ready = () => { if (closing) return; fill(1, .2); $("screen").classList.add("gone"); $("canvas").focus(); };
 // the keys go to the game again when something else on the page got them
 for (const k of ["keydown", "pointerdown", "focus"]) addEventListener(k, () => { if (document.activeElement === document.body && $("screen").classList.contains("gone")) $("canvas").focus(); }, true);
+for (const k of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(k, () => {
+	$("full").textContent = isFull() ? "Leave full screen" : "Full screen";
+	$("full").setAttribute("aria-pressed", isFull());
+	if ($("screen").classList.contains("gone")) $("canvas").focus();
+});
 // The big files are compressed. This unpacks them, so that every web server can hold the game.
 async function fetchFile(name) {
 	const r = await fetch(`${name}?v=${VERSION}`);
@@ -260,7 +296,7 @@ async function play(sound) {
 	chosen = true;
 	if (window.touched) { // the first tap may already open the sound
 		try { const C = window.AudioContext, s = new C(); s.resume().catch(() => {}); s.close(); } catch (e) {}
-		if (/Android/.test(navigator.userAgent) && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation.lock("landscape")).catch(() => {});
+		if (ANDROID && canFull) setFull(true).then(() => screen.orientation.lock("landscape")).catch(() => {});
 	}
 	window.startMuted = !sound;
 	$("card").hidden = true;
@@ -301,6 +337,9 @@ if (!window.DecompressionStream || !Engine.isWebGLAvailable(2)) {
 	$("loud").onclick = () => play(true);
 	addEventListener("keydown", e => { if (!chosen && (e.code === "Space" || e.code === "Enter") && document.activeElement === document.body) { e.preventDefault(); play(true); } });
 	$("quiet").onclick = () => play(false);
+	$("full").hidden = !canFull || ANDROID; // Android gets it with the first tap
+	$("full").onclick = () => setFull().catch(() => {});
+	$("home").hidden = canFull || asApp || !IPAD;
 	if (lost) play(lost.sound); // no question the second time. Sound comes back with the next tap
 }
 </script>
