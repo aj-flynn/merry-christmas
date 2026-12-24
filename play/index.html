@@ -260,9 +260,9 @@ window.tall = 1080;
 	const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio").get;
 	Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.min(real.call(window), window.tall / Math.max(window.innerHeight, 1)) });
 }
-const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":230039368,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "1223091044"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
-const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [5942630, 6382848] }, REST = 20233362; // rest.bin has all that the title does not need. It comes after the other two
+const $ = id => document.getElementById(id), config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":230039416,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "1224071218"; // it is a part of the address of each file, so that nobody gets an old file from the memory of the browser
+const FILES = { "engine.bin": [10074695, 39514754], "game.bin": [5942716, 6382912] }, REST = 20233361; // rest.bin has all that the title does not need. It comes after the other two
 const got = {}, file = {};
 let chosen = false, started = false, titleUp = false, restWanted = false, engine = null;
 const all = Object.values(FILES).reduce((a, f) => a + f[0], 0);
