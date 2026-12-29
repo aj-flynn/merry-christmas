@@ -215,7 +215,10 @@ window.screenInfo = () => {
 	const s = getComputedStyle(document.getElementById("edges"));
 	return [window.innerHeight, s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].map(parseFloat).join(",") + "," + (IPAD && isFull() ? 1 : 0); // 1: Safari shows its own close button at the upper left
 };
-addEventListener("touchstart", () => { window.touched = true; document.body.classList.add("touch"); }, { capture: true, passive: true });
+let swap = 0; // after the click: the shorter help text moves the buttons away from the finger
+const forFingers = () => document.body.classList.add("touch");
+addEventListener("touchstart", () => { window.touched = true; clearTimeout(swap); }, { capture: true, passive: true });
+for (const n of ["touchend", "touchcancel"]) addEventListener(n, e => { clearTimeout(swap); if (!e.touches.length) swap = setTimeout(forFingers, 400); }, { capture: true, passive: true });
 // A finger also sends "pointermove". The engine takes that for a mouse, and a mouse turns the touch controls off in the middle of a drag.
 addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.pointerType === "pen" && finger) e.stopImmediatePropagation(); }, true);
 // Where the fingers are, as id,x,y with shares of the picture. The game asks for this at each picture, see touch.gd.
@@ -418,6 +421,7 @@ function play(sound) {
 	for (const s of sounds) if (s.state === "suspended") s.resume().catch(() => {}); // the engine opened it before the first click
 	window.startMuted = !sound;
 	$("card").hidden = true;
+	if (window.touched) forFingers();
 	if (titleUp) return window.ready();
 	joke(0);
 	fill(shown);
